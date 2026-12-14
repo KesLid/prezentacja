@@ -1,7 +1,7 @@
 ---
 title: "Spalanie samochodów"
 subtitle: "Prosta analiza zbioru danych mpg"
-author: "KesLid"
+author: "Piotr Majer"
 date: today
 lang: pl
 bibliography: references.bib
