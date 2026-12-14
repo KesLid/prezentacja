@@ -421,8 +421,8 @@ szoki <- gm %>%
     kraj_pl = recode(
       as.character(country),
       "Rwanda" = "Rwanda (ludobójstwo 1994)",
-      "Cambodia" = "Kambodża (Czerwoni Khmerzy 1975–79)",
-      "Zimbabwe" = "Zimbabwe (epidemia HIV/AIDS i kryzys)"
+      "Cambodia" = "Kambodża (1975–79)",
+      "Zimbabwe" = "Zimbabwe (epidemia HIV/AIDS)"
     )
   )
 

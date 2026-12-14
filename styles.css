@@ -1,9 +1,17 @@
 .reveal {
   font-size: 26px;
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.reveal h1,
+.reveal h2,
+.reveal h3 {
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
 }
 
 .reveal h1 {
-  font-size: 1.9em;
+  font-size: 1.85em;
   color: #1B365D;
 }
 
