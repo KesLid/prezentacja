@@ -56,7 +56,7 @@ Przykładowy kawałek kodu pokazujący pierwsze 6 wierszy tabeli:
 kable(head(mpg[, c("manufacturer", "model", "displ", "year", "cty", "hwy")], 6))
 ```
 
-## Klasy samochodów w zbiorze
+## Klasy samochodów w zbiorze {.smaller}
 
 Prosta tabela z opisem głównych kategorii nadwozia w zbiorze `mpg`:
 
@@ -69,7 +69,7 @@ Prosta tabela z opisem głównych kategorii nadwozia w zbiorze `mpg`:
 | `minivan` | Auta rodzinne |
 | `2seater` | Sportowe auta dwuosobowe |
 
-## Średnie spalanie według klasy auta
+## Średnie spalanie według klasy auta {.smaller}
 
 Tabela zrobiona w pakiecie `kableExtra` [@kableExtra] (wartości w milach na galon – im wyższa liczba, tym mniejsze zużycie paliwa):
 
