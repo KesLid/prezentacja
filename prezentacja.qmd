@@ -1,6 +1,6 @@
 ---
-title: "Jak zmienił się świat w latach 1952–2007?"
-subtitle: "Analiza długości życia, PKB per capita i demografii na podstawie danych Gapminder"
+title: "Spalanie samochodów"
+subtitle: "Prosta analiza zbioru danych mpg"
 author: "KesLid"
 date: today
 lang: pl
@@ -8,12 +8,8 @@ bibliography: references.bib
 format:
   revealjs:
     theme: simple
-    css: styles.css
     slide-number: true
     embed-resources: true
-    transition: fade
-    fig-width: 8.5
-    fig-height: 4.5
 execute:
   echo: false
   warning: false
@@ -22,478 +18,226 @@ execute:
 
 ```{r setup}
 #| include: false
-library(gapminder)
-library(dplyr)
-library(tidyr)
 library(ggplot2)
-library(scales)
+library(dplyr)
 library(knitr)
 library(kableExtra)
 library(plotly)
 
-gm <- gapminder %>%
-  mutate(
-    kontynent = recode(
-      as.character(continent),
-      "Africa" = "Afryka",
-      "Americas" = "Ameryki",
-      "Asia" = "Azja",
-      "Europe" = "Europa",
-      "Oceania" = "Oceania"
-    )
-  )
-
-gm_2007 <- gm %>% filter(year == 2007)
-gm_1952 <- gm %>% filter(year == 1952)
-
-paleta_kont <- c(
-  "Afryka"  = "#E76F51",
-  "Ameryki" = "#F4A261",
-  "Azja"    = "#2A9D8F",
-  "Europa"  = "#264653",
-  "Oceania" = "#8AB17D"
-)
-
-motyw_prezentacji <- theme_minimal(base_size = 13) +
-  theme(
-    plot.title = element_text(face = "bold", color = "#1B365D"),
-    plot.subtitle = element_text(color = "#4A5568"),
-    legend.position = "bottom",
-    panel.grid.minor = element_blank()
-  )
-
-polska_1952 <- gm %>% filter(country == "Poland", year == 1952)
-polska_2007 <- gm %>% filter(country == "Poland", year == 2007)
-pop_2007_mld <- round(sum(as.numeric(gm_2007$pop)) / 1e9, 2)
-max_gdp_2007 <- gm_2007 %>% slice_max(gdpPercap, n = 1)
-min_gdp_2007 <- gm_2007 %>% slice_min(gdpPercap, n = 1)
-iloraz_gdp <- round(max_gdp_2007$gdpPercap / min_gdp_2007$gdpPercap, 1)
+data(mpg)
 ```
 
-## Cel i plan prezentacji
+## O czym jest ta prezentacja?
 
-W niniejszej prezentacji badamy, jak w ciągu **55 lat (1952–2007)** zmieniły się kluczowe wskaźniki rozwoju ludzkości z projektu Gapminder [@gapminder; @rosling2018].
+- Krótkie spojrzenie na zbiór danych `mpg` z pakietu `ggplot2` [@ggplot2]
+- Sprawdzimy, jakie samochody palą najmniej, a jakie najwięcej
+- Zobaczymy, jak pojemność silnika i napęd wpływają na spalanie
+- Porównamy też auta z roczników 1999 i 2008
 
-| Część | Zakres analizy | Główne narzędzia |
-| :--- | :--- | :--- |
-| **1. Wprowadzenie** | Charakterystyka zbioru i statystyki opisowe | `dplyr`, `knitr`, `kableExtra` |
-| **2. Zdrowie i bogactwo** | Długość życia a PKB per capita na świecie | `ggplot2`, base R, `plotly` |
-| **3. Polska i Europa** | Porównanie Polski z Europą i sąsiadami | wykresy porównawcze |
-| **4. Demografia i wnioski** | Wzrost populacji, wstrząsy historyczne, synteza | wykresy warstwowe, callouty |
+## Zbiór danych `mpg`
 
-## O zbiorze danych Gapminder
+Zbiór `mpg` ma **`r nrow(mpg)`** wierszy (modeli aut) i **`r ncol(mpg)`** kolumn. Zawiera auta **`r n_distinct(mpg$manufacturer)`** różnych marek z lat **`r min(mpg$year)`** i **`r max(mpg$year)`**.
 
-::: columns
-::: {.column width="42%"}
-![Globalny rozwój gospodarczy i demograficzny](fig/swiat_rozwoj.jpg){width=95%}
-:::
+Najważniejsze kolumny:
 
-::: {.column width="58%"}
-Zbiór `gapminder` obejmuje **`r nrow(gm)`** obserwacji oraz **`r ncol(gapminder)`** zmiennych opisujących **`r n_distinct(gm$country)`** krajów na **5 kontynentach** w latach **`r min(gm$year)`–`r max(gm$year)`** (co 5 lat).
+- `manufacturer`, `model` – marka i model auta
+- `displ` – pojemność silnika (w litrach)
+- `cty` – spalanie w mieście (mile na galon, im więcej tym oszczędniej)
+- `hwy` – spalanie w trasie (mile na galon)
+- `drv` – napęd (`f` przedni, `r` tylny, `4` na cztery koła)
+- `class` – typ nadwozia
 
-- `country`, `continent` – kraj i kontynent
-- `year` – rok pomiaru (12 przekrojów czasowych)
-- `lifeExp` – oczekiwana długość życia (lata)
-- `pop` – liczba ludności (w 2007 r.: **`r pop_2007_mld` mld**)
-- `gdpPercap` – PKB per capita (USD, parytet siły nabywczej)
-:::
-:::
+## Podgląd danych i kodu
 
-## Podgląd surowych danych i kodu R
+Przykładowy kawałek kodu pokazujący pierwsze 6 wierszy tabeli:
 
-Dla przykładu pokażmy kod R (`echo: true`) wybierający wybrane lata dla Polski i wyświetlający podstawową tabelę `knitr::kable()`:
-
-```{r sample-poland}
+```{r podglad}
 #| echo: true
-polska_przeglad <- gapminder %>%
-  filter(country == "Poland", year %in% c(1952, 1972, 1992, 2007)) %>%
-  mutate(
-    pop_mln = round(pop / 1e6, 2),
-    lifeExp = round(lifeExp, 1),
-    gdpPercap = round(gdpPercap, 0)
-  ) %>%
-  select(Rok = year, `Długość życia [lata]` = lifeExp,
-         `Populacja [mln]` = pop_mln, `PKB per capita [USD]` = gdpPercap)
-
-kable(polska_przeglad, caption = "Wybrane wskaźniki dla Polski w latach 1952–2007")
+kable(head(mpg[, c("manufacturer", "model", "displ", "year", "cty", "hwy")], 6))
 ```
 
-## Świat w 2007 roku — statystyki kontynentów
+## Klasy samochodów w zbiorze
 
-Tabela podsumowująca sytuację kontynentów w ostatnim badanym roku (sformatowana pakietem `kableExtra` [@kableExtra]):
+Prosta tabela z opisem głównych kategorii nadwozia w zbiorze `mpg`:
 
-```{r table-continents-2007}
-stat_kont <- gm_2007 %>%
-  group_by(Kontynent = kontynent) %>%
+| Klasa (`class`) | Co to za auta? |
+| :--- | :--- |
+| `compact` / `subcompact` | Mniejsze auta miejskie i kompaktowe |
+| `midsize` | Średniej wielkości sedany |
+| `suv` | Duże auta terenowo-rekreacyjne |
+| `pickup` | Samochody dostawczo-terenowe z paką |
+| `minivan` | Auta rodzinne |
+| `2seater` | Sportowe auta dwuosobowe |
+
+## Średnie spalanie według klasy auta
+
+Tabela zrobiona w pakiecie `kableExtra` [@kableExtra] (wartości w milach na galon – im wyższa liczba, tym mniejsze zużycie paliwa):
+
+```{r tabela-klasy}
+mpg %>%
+  group_by(Klasa = class) %>%
   summarise(
-    `Liczba krajów` = n(),
-    `Średnia dł. życia [lata]` = round(mean(lifeExp), 1),
-    `Mediana PKB/os. [USD]` = format(round(median(gdpPercap), 0), big.mark = " "),
-    `Populacja [mln]` = round(sum(as.numeric(pop)) / 1e6, 1),
-    .groups = "drop"
+    `Liczba aut` = n(),
+    `Średnia w mieście (cty)` = round(mean(cty), 1),
+    `Średnia w trasie (hwy)` = round(mean(hwy), 1)
   ) %>%
-  arrange(desc(`Średnia dł. życia [lata]`))
-
-kbl(stat_kont, caption = "Porównanie kontynentów w 2007 roku", align = c("l", "r", "r", "r", "r")) %>%
+  arrange(desc(`Średnia w trasie (hwy)`)) %>%
+  kbl(caption = "Średnie spalanie według typu samochodu") %>%
   kable_paper(c("striped", "hover"), full_width = FALSE)
 ```
 
-## Globalny wzrost długości życia (1952–2007)
+## Liczba samochodów w poszczególnych klasach
 
-Wykres wykonany w `ggplot2` [@ggplot2] pokazuje średnią ważoną populacją długość życia na każdym kontynencie:
+Najwięcej aut w danych to SUV-y oraz modele kompaktowe i średniej wielkości:
 
-```{r lifeexp-trend}
-#| fig-cap: "Średnia ważona populacją oczekiwana długość życia na kontynentach (1952–2007)."
-trend_kont <- gm %>%
-  group_by(kontynent, year) %>%
-  summarise(
-    srednia_wazona = weighted.mean(lifeExp, w = as.numeric(pop)),
-    .groups = "drop"
-  )
-
-ggplot(trend_kont, aes(x = year, y = srednia_wazona, color = kontynent)) +
-  geom_line(linewidth = 1.3) +
-  geom_point(size = 2.4) +
-  scale_color_manual(values = paleta_kont) +
-  scale_x_continuous(breaks = seq(1952, 2007, by = 5)) +
+```{r wykres-klasy}
+ggplot(mpg, aes(x = class, fill = class)) +
+  geom_bar(show.legend = FALSE) +
   labs(
-    title = "Długość życia systematycznie rosła we wszystkich regionach",
-    subtitle = "Najszybsze tempo nadrabiania zaległości zanotowała Azja (+29 lat)",
-    x = "Rok",
-    y = "Oczekiwana długość życia [lata]",
-    color = "Kontynent"
+    title = "Liczba samochodów w każdej klasie",
+    x = "Klasa auta",
+    y = "Liczba modeli"
   ) +
-  motyw_prezentacji
+  theme_minimal()
 ```
 
-## Porównanie rozkładów: 1952 vs 2007
+## Pojemność silnika a spalanie (bazowy R)
 
-Dwa wykresy umieszczone obok siebie w jednym chunku (`layout-ncol: 2`):
+Prosty wykres zrobiony zwykłą funkcją `plot()` – widać, że większy silnik to mniej mil na galon:
 
-```{r boxplots-compare}
-#| layout-ncol: 2
-#| fig-width: 5
-#| fig-height: 4.1
-#| fig-cap:
-#|   - "Rozkład długości życia w 1952 r."
-#|   - "Rozkład długości życia w 2007 r."
-
-ggplot(gm_1952, aes(x = reorder(kontynent, lifeExp, median), y = lifeExp, fill = kontynent)) +
-  geom_boxplot(alpha = 0.85, show.legend = FALSE) +
-  scale_fill_manual(values = paleta_kont) +
-  coord_cartesian(ylim = c(25, 85)) +
-  labs(x = NULL, y = "Długość życia [lata]") +
-  motyw_prezentacji
-
-ggplot(gm_2007, aes(x = reorder(kontynent, lifeExp, median), y = lifeExp, fill = kontynent)) +
-  geom_boxplot(alpha = 0.85, show.legend = FALSE) +
-  scale_fill_manual(values = paleta_kont) +
-  coord_cartesian(ylim = c(25, 85)) +
-  labs(x = NULL, y = "Długość życia [lata]") +
-  motyw_prezentacji
-```
-
-## Zależność PKB per capita i długości życia (base R)
-
-Klasyczny wykres bazowego R (`plot()`) z logarytmiczną osią poziomą potwierdza silną korelację log-liniową ($r =$ `r round(cor(log10(gm_2007$gdpPercap), gm_2007$lifeExp), 2)`):
-
-```{r base-r-plot}
-#| out-width: "76%"
+```{r base-plot}
 #| fig-align: center
-#| fig-cap: "Krzywa Prestona w 2007 roku wykonana funkcją bazową plot()."
-kolory_pkt <- paleta_kont[gm_2007$kontynent]
-par(mar = c(4.5, 4.5, 2.5, 1))
+#| out-width: "75%"
 plot(
-  gm_2007$gdpPercap, gm_2007$lifeExp,
-  log = "x",
+  mpg$displ, mpg$hwy,
   pch = 19,
-  col = adjustcolor(kolory_pkt, alpha.f = 0.8),
-  cex = 1.25,
-  xlab = "PKB per capita [USD, skala logarytmiczna]",
-  ylab = "Oczekiwana długość życia [lata]",
-  main = "Zamożność państwa a długość życia (2007)"
-)
-grid(col = "#E2E8F0")
-legend(
-  "bottomright",
-  legend = names(paleta_kont),
-  col = paleta_kont,
-  pch = 19,
-  bty = "n",
-  cex = 0.9
+  col = "steelblue",
+  xlab = "Pojemność silnika (l)",
+  ylab = "Spalanie w trasie (mpg)",
+  main = "Pojemność silnika a spalanie w trasie"
 )
 ```
 
-## Interaktywna mapa bogactwa i zdrowia (Plotly)
+## Pojemność silnika a spalanie w `ggplot2`
 
-Najedź kursorem na bąbelki, aby sprawdzić konkretny kraj — wykres interaktywny w `plotly` [@plotly]:
+Ten sam wykres w `ggplot2` [@ggplot2], ale z kolorami dla poszczególnych klas aut:
 
-```{r plotly-bubbles}
-#| fig-height: 4.8
+```{r ggplot-scatter}
+ggplot(mpg, aes(x = displ, y = hwy, color = class)) +
+  geom_point(size = 2.5, alpha = 0.8) +
+  labs(
+    title = "Pojemność silnika a spalanie w trasie według klasy",
+    x = "Pojemność silnika (l)",
+    y = "Spalanie w trasie (mpg)",
+    color = "Klasa"
+  ) +
+  theme_minimal()
+```
+
+## Wykres interaktywny (Plotly)
+
+Po najechaniu myszką można sprawdzić dokładną markę i model auta [@plotly]:
+
+```{r plotly-chart}
 plot_ly(
-  data = gm_2007,
-  x = ~gdpPercap,
-  y = ~lifeExp,
-  color = ~kontynent,
-  colors = paleta_kont,
-  size = ~pop,
-  sizes = c(10, 55),
+  data = mpg,
+  x = ~displ,
+  y = ~hwy,
+  color = ~class,
   type = "scatter",
   mode = "markers",
-  marker = list(opacity = 0.78, line = list(width = 1, color = "#FFFFFF")),
-  text = ~paste0(
-    "<b>", country, "</b> (", kontynent, ")<br>",
-    "Długość życia: ", round(lifeExp, 1), " lat<br>",
-    "PKB per capita: ", format(round(gdpPercap, 0), big.mark = " "), " USD<br>",
-    "Populacja: ", round(pop / 1e6, 2), " mln"
-  ),
-  hoverinfo = "text"
+  text = ~paste(manufacturer, model, "<br>Rok:", year)
 ) %>%
   layout(
-    xaxis = list(title = "PKB per capita [USD, skala log]", type = "log"),
-    yaxis = list(title = "Oczekiwana długość życia [lata]"),
-    legend = list(orientation = "h", y = -0.2),
-    margin = list(t = 20)
+    xaxis = list(title = "Pojemność silnika (l)"),
+    yaxis = list(title = "Spalanie w trasie (mpg)")
   )
 ```
 
-## Nierówności dochodowe na świecie (2007)
+## Miasto vs trasa według napędu
 
-::: columns
-::: {.column width="62%"}
-```{r gdp-inequality}
-#| fig-width: 6
-#| fig-height: 4.6
-ggplot(gm_2007, aes(x = reorder(kontynent, gdpPercap, median), y = gdpPercap, fill = kontynent)) +
-  geom_boxplot(alpha = 0.55, outlier.shape = NA, show.legend = FALSE) +
-  geom_jitter(aes(color = kontynent), width = 0.18, alpha = 0.75, size = 2, show.legend = FALSE) +
-  scale_fill_manual(values = paleta_kont) +
-  scale_color_manual(values = paleta_kont) +
-  scale_y_log10(labels = label_number(big.mark = " ")) +
-  labs(
-    title = "Rozkład PKB per capita według kontynentów",
-    x = NULL,
-    y = "PKB per capita [USD, skala log]"
-  ) +
-  motyw_prezentacji
-```
-:::
+Porównanie spalania w mieście i w trasie na dwóch wykresach obok siebie:
 
-::: {.column width="38%" .small-text}
-### Skala dysproporcji
-
-- Najbogatszy kraj w 2007 r.: **`r max_gdp_2007$country`** (`r format(round(max_gdp_2007$gdpPercap, 0), big.mark = " ")` USD).
-- Najuboższy kraj w 2007 r.: **`r min_gdp_2007$country`** (`r format(round(min_gdp_2007$gdpPercap, 0), big.mark = " ")` USD).
-- Różnica między skrajnymi gospodarkami jest aż **`r iloraz_gdp`-krotna**.
-- Największe zróżnicowanie wewnętrzne charakteryzuje **Azję** (od biednych krajów rolniczych po Singapur i Japonię).
-:::
-:::
-
-## Liderzy i kraje o najniższym PKB (2007)
-
-Zestawienie 5 najzamożniejszych i 5 najuboższych państw (styl `kable_classic` z czcionką Palatino):
-
-```{r top-bottom-table}
-top5 <- gm_2007 %>%
-  slice_max(gdpPercap, n = 5) %>%
-  select(Kraj = country, Kontynent = kontynent, `PKB/os. [USD]` = gdpPercap, `Dł. życia [lata]` = lifeExp)
-
-bot5 <- gm_2007 %>%
-  slice_min(gdpPercap, n = 5) %>%
-  select(Kraj = country, Kontynent = kontynent, `PKB/os. [USD]` = gdpPercap, `Dł. życia [lata]` = lifeExp)
-
-ext_tbl <- bind_rows(top5, bot5) %>%
-  mutate(
-    `PKB/os. [USD]` = format(round(`PKB/os. [USD]`, 0), big.mark = " "),
-    `Dł. życia [lata]` = round(`Dł. życia [lata]`, 1)
-  )
-
-kbl(ext_tbl, align = c("l", "l", "r", "r")) %>%
-  kable_classic(full_width = FALSE, html_font = "Palatino") %>%
-  pack_rows("Top 5 najwyższe PKB per capita", 1, 5) %>%
-  pack_rows("Bottom 5 najniższe PKB per capita", 6, 10)
-```
-
-## Polska na tle Europy (1952–2007)
-
-W Polsce oczekiwana długość życia wzrosła z **`r round(polska_1952$lifeExp, 1)` lat** w 1952 r. do **`r round(polska_2007$lifeExp, 1)` lat** w 2007 r. (**+`r round(polska_2007$lifeExp - polska_1952$lifeExp, 1)` lat**):
-
-```{r poland-europe}
-eur <- gm %>% filter(continent == "Europe")
-eur_mean <- eur %>%
-  group_by(year) %>%
-  summarise(lifeExp = mean(lifeExp), .groups = "drop")
-
-ggplot() +
-  geom_line(data = eur %>% filter(country != "Poland"),
-            aes(x = year, y = lifeExp, group = country),
-            color = "#CBD5E0", linewidth = 0.7) +
-  geom_line(data = eur_mean, aes(x = year, y = lifeExp, linetype = "Średnia Europy"),
-            color = "#1B365D", linewidth = 1.1) +
-  geom_line(data = eur %>% filter(country == "Poland"),
-            aes(x = year, y = lifeExp, color = "Polska"),
-            linewidth = 1.6) +
-  geom_point(data = eur %>% filter(country == "Poland"),
-             aes(x = year, y = lifeExp, color = "Polska"), size = 2.6) +
-  scale_color_manual(values = c("Polska" = "#D7191C"), name = NULL) +
-  scale_linetype_manual(values = c("Średnia Europy" = "dashed"), name = NULL) +
-  scale_x_continuous(breaks = seq(1952, 2007, by = 5)) +
-  labs(
-    title = "Trajektoria długości życia w Polsce na tle wszystkich krajów Europy",
-    x = "Rok",
-    y = "Oczekiwana długość życia [lata]"
-  ) +
-  motyw_prezentacji
-```
-
-## Polska i sąsiedzi: gospodarka i zdrowie
-
-Porównanie ścieżki rozwojowej Polski, Czech, Niemiec i Słowacji w latach 1952–2007:
-
-```{r neighbors-compare}
+```{r dwa-wykresy}
 #| layout-ncol: 2
 #| fig-width: 5
-#| fig-height: 4.1
+#| fig-height: 4
 #| fig-cap:
-#|   - "PKB per capita (USD)"
-#|   - "Oczekiwana długość życia (lata)"
+#|   - "Spalanie w mieście (cty)"
+#|   - "Spalanie w trasie (hwy)"
 
-sasiedzi <- gm %>%
-  filter(country %in% c("Poland", "Czech Republic", "Germany", "Slovak Republic")) %>%
-  mutate(
-    kraj_pl = recode(
-      as.character(country),
-      "Poland" = "Polska",
-      "Czech Republic" = "Czechy",
-      "Germany" = "Niemcy",
-      "Slovak Republic" = "Słowacja"
-    )
-  )
+ggplot(mpg, aes(x = drv, y = cty, fill = drv)) +
+  geom_boxplot(show.legend = FALSE) +
+  labs(x = "Napęd", y = "Mile na galon") +
+  theme_minimal()
 
-pal_sas <- c("Polska" = "#D7191C", "Czechy" = "#2A9D8F", "Niemcy" = "#264653", "Słowacja" = "#F4A261")
-
-ggplot(sasiedzi, aes(x = year, y = gdpPercap, color = kraj_pl)) +
-  geom_line(linewidth = 1.2) +
-  geom_point(size = 2) +
-  scale_color_manual(values = pal_sas) +
-  scale_y_continuous(labels = label_number(big.mark = " ")) +
-  labs(x = "Rok", y = "PKB per capita [USD]", color = NULL) +
-  motyw_prezentacji
-
-ggplot(sasiedzi, aes(x = year, y = lifeExp, color = kraj_pl)) +
-  geom_line(linewidth = 1.2) +
-  geom_point(size = 2) +
-  scale_color_manual(values = pal_sas) +
-  labs(x = "Rok", y = "Długość życia [lata]", color = NULL) +
-  motyw_prezentacji
+ggplot(mpg, aes(x = drv, y = hwy, fill = drv)) +
+  geom_boxplot(show.legend = FALSE) +
+  labs(x = "Napęd", y = "Mile na galon") +
+  theme_minimal()
 ```
 
-## Demografia: gdzie żyje ludność świata?
+## Rok 1999 vs 2008 – czy jest różnica?
 
-W latach 1952–2007 populacja badanych krajów wzrosła z **`r round(sum(as.numeric(gm_1952$pop))/1e9, 2)` mld** do **`r pop_2007_mld` mld**:
+Sprawdźmy, czy nowsze samochody z 2008 roku wypadały lepiej w trasie niż te z 1999:
 
-```{r population-area}
-pop_kont <- gm %>%
-  group_by(kontynent, year) %>%
-  summarise(pop_mld = sum(as.numeric(pop)) / 1e9, .groups = "drop")
-
-ggplot(pop_kont, aes(x = year, y = pop_mld, fill = kontynent)) +
-  geom_area(alpha = 0.88, color = "white", linewidth = 0.3) +
-  scale_fill_manual(values = paleta_kont) +
-  scale_x_continuous(breaks = seq(1952, 2007, by = 5)) +
+```{r rok-porownanie}
+ggplot(mpg, aes(x = factor(year), y = hwy, fill = factor(year))) +
+  geom_boxplot(show.legend = FALSE) +
   labs(
-    title = "Wzrost liczby ludności na świecie według kontynentów",
-    subtitle = "Azja odpowiada za ponad połowę globalnej populacji w całym okresie",
-    x = "Rok",
-    y = "Liczba ludności [mld]",
-    fill = "Kontynent"
+    title = "Spalanie w trasie: 1999 vs 2008",
+    x = "Rocznik",
+    y = "Spalanie w trasie (mpg)"
   ) +
-  motyw_prezentacji
+  theme_minimal()
 ```
 
-## Wstrząsy historyczne widoczne w danych
+## Najczęstsze marki w zbiorze
 
-```{r shocks-plot}
-#| fig-height: 3.6
-szoki <- gm %>%
-  filter(country %in% c("Rwanda", "Cambodia", "Zimbabwe")) %>%
-  mutate(
-    kraj_pl = recode(
-      as.character(country),
-      "Rwanda" = "Rwanda (ludobójstwo 1994)",
-      "Cambodia" = "Kambodża (1975–79)",
-      "Zimbabwe" = "Zimbabwe (epidemia HIV/AIDS)"
-    )
-  )
+Sześć marek, które mają najwięcej modeli w zbiorze `mpg` (styl `kable_classic`):
 
-ggplot(szoki, aes(x = year, y = lifeExp, color = kraj_pl)) +
-  geom_line(linewidth = 1.3) +
-  geom_point(size = 2.4) +
-  scale_color_manual(values = c("#D7191C", "#2B83BA", "#E69F00")) +
-  scale_x_continuous(breaks = seq(1952, 2007, by = 5)) +
-  labs(
-    title = "Gwałtowne spadki długości życia w wyniku kryzysów historycznych",
-    x = "Rok",
-    y = "Długość życia [lata]",
-    color = NULL
-  ) +
-  motyw_prezentacji
+```{r marki-tabela}
+mpg %>%
+  group_by(Marka = manufacturer) %>%
+  summarise(
+    `Liczba modeli` = n(),
+    `Śr. pojemność (l)` = round(mean(displ), 1),
+    `Śr. trasa (mpg)` = round(mean(hwy), 1)
+  ) %>%
+  arrange(desc(`Liczba modeli`)) %>%
+  head(6) %>%
+  kbl() %>%
+  kable_classic(full_width = FALSE)
 ```
 
-::: {.callout-warning title="Uwaga metodologiczna"}
-Nietypowe wartości odstające (*outliery*) nie zawsze wynikają z błędów pomiaru — w danych społeczno-ekonomicznych często odzwierciedlają realne tragedie historyczne (wojny, epidemie, kryzysy).
-:::
-
-## Regionalna synteza: 55 lat zmian
+## Rodzaje napędu
 
 ::: columns
-::: {.column width="52%"}
-```{r dumbbell-regions}
-#| fig-width: 5.5
-#| fig-height: 4.5
-por_kont <- gm %>%
-  filter(year %in% c(1952, 2007)) %>%
-  group_by(kontynent, year) %>%
-  summarise(life = weighted.mean(lifeExp, w = as.numeric(pop)), .groups = "drop") %>%
-  pivot_wider(names_from = year, values_from = life, names_prefix = "r_")
-
-ggplot(por_kont, aes(y = reorder(kontynent, r_2007))) +
-  geom_segment(aes(x = r_1952, xend = r_2007, yend = kontynent),
-               color = "#94A3B8", linewidth = 2.2) +
-  geom_point(aes(x = r_1952, color = "1952"), size = 4.5) +
-  geom_point(aes(x = r_2007, color = "2007"), size = 4.5) +
-  scale_color_manual(values = c("1952" = "#E76F51", "2007" = "#2A9D8F"), name = "Rok") +
-  labs(
-    title = "Skok średniej długości życia (1952 → 2007)",
-    x = "Ważona długość życia [lata]",
-    y = NULL
-  ) +
-  motyw_prezentacji
-```
+::: {.column width="42%"}
+![Zwykły samochód kompaktowy](fig/samochod.jpg){width=95%}
 :::
 
-::: {.column width="48%" .small-text}
-### Bilans regionów
+::: {.column width="58%"}
+W danych występują trzy rodzaje napędu:
 
-- **Azja:** największy bezwzględny przyrost długości życia i dynamiczna industrializacja.
-- **Ameryki:** bardzo wysoka konwergencja z Europą pod względem zdrowia.
-- **Europa i Oceania:** stabilnie najwyższy poziom życia i zamożności.
-- **Afryka:** wyraźny postęp w latach 1952–1987, spowolniony w latach 90. przez epidemię HIV/AIDS.
+- **`f` (przedni):** najpopularniejszy w autach miejskich i kompaktowych, zdecydowanie najbardziej oszczędny.
+- **`4` (na 4 koła):** głównie w SUV-ach i pickupach, auta są cięższe i więcej palą.
+- **`r` (tylny):** najczęściej w większych albo sportowych autach.
 :::
 :::
 
-## Kluczowe wnioski
+## Wnioski
 
-::: {.callout-note title="Wniosek 1: Świat stał się zdrowszy"}
-Między 1952 a 2007 rokiem każdy kontynent odnotował wzrost oczekiwanej długości życia. Postęp medycyny, szczepień i warunków sanitarnych przełożył się na dekady dodatkowego życia.
+::: {.callout-note title="Co widać po danych?"}
+Im większa pojemność silnika, tym auto przejeżdża mniej mil na jednym galonie (czyli pali więcej). Największą różnicę widać między małymi kompaktami a dużymi SUV-ami i pickupami.
 :::
 
-::: {.callout-tip title="Wniosek 2: Logarytmiczna zależność dochodu i zdrowia"}
-Wzrost PKB per capita przynosi największy przyrost długości życia w krajach o niskim i średnim dochodzie — na wykresie ze skalą logarytmiczną zależność jest niemal liniowa.
+::: {.callout-tip title="Dla kogo jaki samochód?"}
+Jeśli komuś zależy na niskim spalaniu, w zbiorze najlepiej wypadają auta `compact` i `subcompact` z napędem na przednią oś (`f`).
 :::
 
-::: {.callout-important title="Wniosek 3: Polska szybko nadrabia dystans"}
-Polska zwiększyła długość życia o ponad **`r round(polska_2007$lifeExp - polska_1952$lifeExp, 1)` lat** i od 1992 roku dynamicznie rośnie gospodarczo, zmniejszając lukę wobec krajów Europy Zachodniej.
+::: {.callout-warning title="Uwaga na jednostki"}
+W zbiorze `mpg` spalanie podane jest w amerykańskich milach na galon (*miles per gallon*) — więc wyższy wynik na osi Y oznacza bardziej ekonomiczne auto, a nie większe spalanie!
 :::
 
 ## Literatura
